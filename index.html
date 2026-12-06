@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>daRosa - Simulador de Piscina</title>
+<link rel="icon" type="image/png" href="logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{ /* faixa única: quatro cortes da piscina empilhados, gráficos e parâmetros abaixo */
+  --bg:#f3f5f7; --panel:#ffffff; --ink:#16212b; --muted:#5b6875; --line:#dde3e8; --accent:#0f6f8f; --wall:#c3cad1;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600;
+  --display:"Bricolage Grotesque","Segoe UI",sans-serif; --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#10161b;--panel:#182028;--ink:#e8eef2;--muted:#94a2ad;--line:#2a343d;--accent:#5cc0de;--wall:#39444e;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#10161b;--panel:#182028;--ink:#e8eef2;--muted:#94a2ad;--line:#2a343d;--accent:#5cc0de;--wall:#39444e;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:0 auto;padding:24px 16px 56px;display:flex;flex-direction:column;gap:20px}
+h1,h2{font-family:var(--display);text-wrap:balance;margin:0}
+h1{font-size:30px;line-height:1.15} h2{font-size:19px}
+p{margin:0;max-width:68ch} .muted{color:var(--muted)} .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+button,select{font:inherit;color:inherit} :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header style="display:flex;flex-direction:column;gap:8px">
+  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><img src="logo.png" alt="Logo daRosa" width="56" height="56" style="border-radius:10px;flex:none"><div><h1>daRosa - Simulador de Piscina</h1><div class="muted" style="font-weight:500">24 horas de fluxo de água, calor e energia</div></div></div>
+  <p class="muted">Corte longitudinal da piscina, das 22h às 22h do dia seguinte, em quatro situações noturnas ao mesmo tempo. Às 07h a lona é recolhida e aquecedor e circulação são ligados em todas. A cor é a temperatura da água e os riscos acompanham o movimento.</p>
+</header>
+
+<style>
+.params{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 24px}
+.params label{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.params label span{display:flex;justify-content:space-between;gap:8px} .params output{font-weight:600}
+.params input[type=range]{width:100%;accent-color:var(--accent)}
+.params select{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:6px}
+</style>
+<section class="panel" style="display:flex;flex-direction:column;gap:14px">
+  <h2>Condições</h2>
+  <p class="muted" style="font-size:13px">Mudar qualquer valor reinicia os quatro cenários. Os valores iniciais são suposições minhas, ajuste para o seu prédio.</p>
+  <div class="params" id="params"></div>
+</section>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.clock{font-family:var(--display);font-weight:700;font-size:34px;line-height:1;min-width:3.2em}
+.prog{flex:1 1 180px;height:8px;background:var(--line);border-radius:4px;overflow:hidden;min-width:120px}
+.prog i{display:block;height:100%;width:0;background:var(--accent)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 14px;cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--accent)} .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:7px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.lbl{font-size:12px;color:var(--muted);margin-right:6px}
+</style>
+<section class="panel bar" aria-label="Controles da simulação">
+  <div style="display:flex;flex-direction:column;gap:2px"><div class="clock" id="clock">22:00</div><div class="lbl" id="wx"></div></div>
+  <div class="prog" aria-hidden="true"><i id="prog"></i></div>
+  <button class="btn pri" id="play">Pausar</button>
+  <button class="btn" id="restart">Reiniciar</button>
+  <span><span class="lbl">Velocidade</span><span class="seg" id="speed"><button data-v="10" aria-pressed="true">Normal</button><button data-v="30" aria-pressed="false">Rápida</button></span></span>
+  <span><span class="lbl">Escala de cor</span><span class="seg" id="cmode"><button data-v="own" aria-pressed="true">Por cenário</button><button data-v="common" aria-pressed="false">Comum</button></span></span>
+</section>
+
+<style>
+.strips{display:flex;flex-direction:column;gap:14px}
+.ruler{display:flex;font-size:12px;color:var(--muted)}
+.ruler span{border-left:1px solid var(--muted);padding-left:6px;white-space:nowrap;overflow:visible}
+.strip{display:flex;flex-direction:column;gap:6px}
+.shead{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between}
+.sname{font-weight:600;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.num{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;color:#fff;font-size:13px;font-weight:600;flex:none}
+.rt{font-family:var(--display);font-weight:700;min-width:3em}
+.pill{font-size:12px;font-weight:500;border:1px solid var(--line);border-radius:999px;padding:1px 9px;color:var(--muted);white-space:nowrap}.pill.day{border-color:var(--accent);color:var(--accent)}
+.sread{font-size:13px;color:var(--muted)} .sread b{color:var(--ink);font-weight:600}
+.strip canvas{display:block;width:100%;border-radius:6px;background:var(--wall)}
+.scale{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.scale i{display:block;width:90px;height:8px;border-radius:4px;background:linear-gradient(90deg,#1757ac,#84b9f3,#ece8df,#f6a868,#c8431b)}
+</style>
+<section class="panel strips">
+  <div class="ruler" aria-hidden="true"><span style="width:74.07%">Parte maior, 20 m × 4 m × 1 m</span><span style="width:3.7%"></span><span style="width:22.2%">Parte menor, 6 m</span></div>
+  <div id="strips"></div>
+  <p class="muted" style="font-size:13px">A altura está ampliada 4× em relação ao comprimento. A passagem (1 m de largura, 30 cm de profundidade) aparece como o degrau raso entre as duas partes. ▶ ◀ retorno da bomba, ▼ ralo de fundo, traço grosso no topo = lona.</p>
+</section>
+
+<style>
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:760px){.charts{grid-template-columns:1fr}}
+.chart{position:relative;min-width:0} .chart canvas{display:block;width:100%;height:240px}
+.chart h3{margin:0 0 4px;font:600 14px var(--body)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}
+.legend span{display:flex;gap:6px;align-items:center}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.15);display:none;white-space:nowrap;z-index:2}
+.tw{overflow-x:auto} table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left} th{font-weight:500;color:var(--muted);font-size:12px}
+</style>
+<section class="panel" style="display:flex;flex-direction:column;gap:14px">
+  <h2>Temperatura média ao longo das 24 horas</h2>
+  <div class="legend" id="legend"></div>
+  <div class="charts">
+    <div class="chart"><h3>Parte maior (20 m)</h3><canvas id="chBig"></canvas><div class="tip"></div></div>
+    <div class="chart"><h3>Parte menor (6 m)</h3><canvas id="chSmall"></canvas><div class="tip"></div></div>
+  </div>
+  <div class="tw"><table><thead><tr><th>Cenário à noite</th><th>Maior (°C)</th><th>Menor (°C)</th><th>Menor − maior</th><th>Calor entregue</th><th>Bomba de calor</th><th>Motobomba</th><th>Total elétrico</th><th>Custo</th></tr></thead><tbody id="tbody"></tbody></table></div>
+  <p class="muted" style="font-size:13px" id="tnote"></p>
+</section>
+
+
+<style>
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.notes ul{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+</style>
+<section class="notes">
+  <div class="panel"><h2>O que observar</h2><ul>
+    <li><b>Onde entra a água aquecida decide tudo.</b> Com retorno nas duas pontas, metade do calor vai para a parte menor, que tem menos de um quarto da água. Sem lona ela chega às 07h cerca de 0,8 °C mais quente que a maior; com lona na maior, as duas ficam quase iguais. Com retorno ao longo das laterais, a diferença some ou se inverte.</li>
+    <li>Sem aquecedor e sem circulação, o modelo não consegue deixar a parte menor mais quente. Com lona na maior, a menor termina cerca de 1,3 °C mais fria.</li>
+    <li>A passagem rasa funciona como uma soleira: a água mais fria e pesada fica presa no fundo de cada lado e só os 30 cm de cima trocam água.</li>
+    <li>Sem lona, a superfície esfria, afunda em plumas e a coluna inteira se mistura. Com lona, a perda cai para cerca de um terço.</li>
+    <li><b>Energia em 24h, valores padrão:</b> desligar tudo à noite com lona gasta cerca de 35 kWh, contra 55 kWh com tudo ligado e lona, e 79 kWh com tudo ligado sem lona. Desligar sem lona fica em 52 kWh. Em troca, os cenários desligados amanhecem de 1 a 2,5 °C mais frios e levam a manhã para recuperar.</li>
+    <li>Depois das 07h os quatro cenários têm a mesma configuração. O que muda é de onde cada um parte e quanto o aquecedor precisa repor.</li>
+  </ul></div>
+  <div class="panel"><h2>Limites do modelo</h2><ul>
+    <li>É um corte 2D com a largura entrando só como média (4 m, 1 m na passagem, 4 m supostos na parte menor). Não é um CFD 3D.</li>
+    <li>A turbulência é uma viscosidade fixa, e os jatos de retorno entram sem impulso. A mistura real perto dos bicos é mais forte.</li>
+    <li>Suposições de instalação: a vazão se divide igualmente entre os retornos e entre os ralos, passagem com 1 m de comprimento, lona fina (corta 95% da evaporação e 30% de convecção e radiação).</li>
+    <li>O ar segue uma senoide entre a mínima (madrugada) e a máxima (15h). O sol nasce às 05h18 e se põe às 18h48, céu limpo, sem sombra de prédios. Vento constante.</li>
+    <li>Eletricidade: calor entregue dividido pelo COP, que cai 2,5% por grau de ar abaixo de 25 °C, mais a motobomba ligada. A potência térmica do aquecedor é tratada como constante.</li>
+    <li>Os números servem para comparar cenários, não para prever décimos de grau nem a conta de luz exata.</li>
+  </ul></div>
+</section>
+</main>
+<script id="simsrc">
+// ---- Modelo: corte longitudinal 2D, Boussinesq, largura variável b(x) ----
+const DX = 0.1, DZ = 0.05, NX = 270, NZ = 20, IB = 200, IP = 210;
+const NXU = NX + 1, RHOCP = 4.17e6, GB = 9.81 * 2.8e-4, NITER = 14, OMEGA = 1.6;
+
+function psat(t) { return 610.94 * Math.exp(17.625 * t / (t + 243.04)); }
+
+function createSim(P, sc) {
+  const n = NX * NZ;
+  const fl = new Uint8Array(n), T = new Float64Array(n), T2 = new Float64Array(n);
+  let u = new Float64Array(NXU * NZ), u2 = new Float64Array(NXU * NZ);
+  let w = new Float64Array(NX * (NZ + 1)), w2 = new Float64Array(NX * (NZ + 1));
+  const uo = new Uint8Array(NXU * NZ), wo = new Uint8Array(NX * (NZ + 1));
+  const phi = new Float64Array(n + 2 * NX), rhs = new Float64Array(n);
+  const aW = new Float64Array(n), aE = new Float64Array(n), aN = new Float64Array(n), aS = new Float64Array(n), inv = new Float64Array(n);
+  const b = new Float64Array(NX), bfx = new Float64Array(NXU), q = new Float64Array(n), qcol = new Float64Array(NX);
+  const kSmall = Math.round(P.depthSmall / DZ), kPass = Math.round(0.3 / DZ);
+  const depthAt = i => i < IB ? NZ : i < IP ? kPass : kSmall;
+  let nBig = 0, nSmall = 0;
+  for (let i = 0; i < NX; i++) {
+    b[i] = (i >= IB && i < IP) ? 1 : 4;
+    for (let k = 0; k < depthAt(i); k++) { fl[i + k * NX] = 1; T[i + k * NX] = P.T0; if (i < IB) nBig++; else if (i >= IP) nSmall++; }
+  }
+  for (let i = 1; i < NX; i++) bfx[i] = Math.min(b[i - 1], b[i]);
+  for (let k = 0; k < NZ; k++) for (let i = 1; i < NX; i++) uo[i + k * NXU] = fl[i - 1 + k * NX] & fl[i + k * NX];
+  for (let k = 1; k < NZ; k++) for (let i = 0; i < NX; i++) wo[i + k * NX] = fl[i + (k - 1) * NX] & fl[i + k * NX];
+  for (let k = 0; k < NZ; k++) for (let i = 0; i < NX; i++) {
+    const c = i + k * NX; if (!fl[c]) continue;
+    aW[c] = uo[i + k * NXU] ? bfx[i] * DZ / DX : 0;
+    aE[c] = uo[i + 1 + k * NXU] ? bfx[i + 1] * DZ / DX : 0;
+    aN[c] = wo[c] ? b[i] * DX / DZ : 0;
+    aS[c] = (k < NZ - 1 && wo[c + NX]) ? b[i] * DX / DZ : 0;
+    inv[c] = 1 / (aW[c] + aE[c] + aN[c] + aS[c]);
+  }
+  // bomba: ralo de fundo no meio da parte maior; retorno conforme P.ret
+  let Q = 0, nu = 5e-5, kap = nu, inlets = [], outlets = [];
+  const outC = 100 + (NZ - 1) * NX;
+  const inSmall = (NX - 2) + Math.min(4, kSmall - 1) * NX, inBig = 1 + 4 * NX;
+  sc = { cover: sc.cover, heater: sc.heater, pump: sc.pump };
+  function setMode(cover, heater, pump) {
+    sc.cover = cover; sc.heater = heater; sc.pump = pump;
+    Q = pump ? P.flow / 3600 : 0; q.fill(0); qcol.fill(0); inlets = []; outlets = [];
+    if (Q > 0) {
+      if (P.ret === 'small') inlets.push([inSmall, Q]);
+      else if (P.ret === 'big') inlets.push([inBig, Q]);
+      else if (P.ret === 'sides') { for (let i = 0; i < NX; i++) if (i < IB || i >= IP) inlets.push([i + Math.min(4, depthAt(i) - 1) * NX, Q / 260]); }
+      else { inlets.push([inSmall, Q / 2]); inlets.push([inBig, Q / 2]); }
+      if (P.suc === 'three') { outlets.push([97 + (NZ - 1) * NX, Q / 3], [103 + (NZ - 1) * NX, Q / 3], [IP + 30 + (kSmall - 1) * NX, Q / 3]); }
+      else outlets.push([outC, Q]);
+      for (const [c, qq] of inlets) { q[c] += qq; qcol[c % NX] += qq; }
+      for (const [c, qq] of outlets) { q[c] -= qq; qcol[c % NX] -= qq; }
+    }
+    nu = pump ? 1.2e-4 : 5e-5; kap = nu;
+  }
+  setMode(sc.cover, sc.heater, sc.pump);
+  // sol: 45% absorvido na primeira camada, o resto decai com a profundidade e o que sobra aquece o fundo
+  const solF = new Float64Array(n);
+  for (let i = 0; i < NX; i++) { const d = depthAt(i); let rem = 0.55;
+    for (let k = 0; k < d; k++) { const a = k === d - 1 ? rem : rem * (1 - Math.exp(-0.6 * DZ)); solF[i + k * NX] = a + (k === 0 ? 0.45 : 0); rem -= a; } }
+  const paAir = P.rh * psat(P.Tmin);
+  let Ta = P.Tmin, sun = 0;
+  function weather(t) {
+    const h = (22 + t / 3600) % 24;
+    Ta = (P.Tmin + P.Tmax) / 2 + (P.Tmax - P.Tmin) / 2 * Math.cos(2 * Math.PI * (h - 15) / 24);
+    const x = (h - 5.3) / 13.5; sun = x > 0 && x < 1 ? 0.9 * P.sun * Math.pow(Math.sin(Math.PI * x), 1.2) : 0;
+  }
+  const parts = [];
+  const S = {
+    t: 0, T, fl, sc, outC, heaterOn: false, morning: false, eElec: 0, ePump: 0, eSun: 0, Ta: P.Tmin, tBig: P.T0, tSmall: P.T0, tMin: P.T0, tMax: P.T0,
+    eHeat: 0, eLossBig: 0, eLossSmall: 0, pLossBig: 0, pLossSmall: 0, exch: 0, hist: [[0, P.T0, P.T0]], parts, umax: 0, wmax: 0
+  };
+  let Tref = P.T0, seed = 12345;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+
+  function spawn(p, atInlet) {
+    if (atInlet && inlets.length) { const c = inlets[(rnd() * inlets.length) | 0][0]; p.x = (c % NX + rnd()) * DX; p.z = (((c / NX) | 0) + rnd()) * DZ; }
+    else { let i, k; do { i = (rnd() * NX) | 0; k = (rnd() * NZ) | 0; } while (!fl[i + k * NX]); p.x = (i + rnd()) * DX; p.z = (k + rnd()) * DZ; }
+    p.px = p.x; p.pz = p.z;
+  }
+  for (let j = 0; j < 260; j++) { const p = {}; spawn(p, false); parts.push(p); }
+
+  function baro() {
+    let cum = 0;
+    for (let i = 1; i < NX; i++) {
+      cum += qcol[i - 1];
+      let F = 0, no = 0;
+      for (let k = 0; k < NZ; k++) { const id = i + k * NXU; if (uo[id]) { F += u[id]; no++; } }
+      if (!no) continue;
+      const corr = (cum / (bfx[i] * DZ) - F) / no;
+      for (let k = 0; k < NZ; k++) { const id = i + k * NXU; if (uo[id]) u[id] += corr; }
+    }
+  }
+
+  function qSurf(Tw, covered) {
+    const v = P.wind;
+    const ev = Math.max(0, (0.089 + 0.0782 * v) * (psat(Tw) - paAir));
+    const cv = (3.1 + 4.1 * v) * (Tw - Ta);
+    const a = Tw + 273.15, s = Ta - 8 + 273.15;
+    const rad = 0.95 * 5.67e-8 * (a * a * a * a - s * s * s * s);
+    return covered ? 0.05 * ev + 0.7 * (cv + rad) : ev + cv + rad;
+  }
+  S.qSurf = qSurf;
+
+  function step(dt) {
+    const idx2 = 1 / (DX * DX), idz2 = 1 / (DZ * DZ);
+    weather(S.t); S.Ta = Ta;
+    // 1. quantidade de movimento
+    for (let k = 0; k < NZ; k++) for (let i = 1; i < NX; i++) {
+      const id = i + k * NXU; if (!uo[id]) { u2[id] = 0; continue; }
+      const uc = u[id], cw = i - 1 + k * NX;
+      const wc = 0.25 * (w[cw] + w[cw + 1] + w[cw + NX] + w[cw + 1 + NX]);
+      const uL = u[id - 1], uR = u[id + 1];
+      const uU = k === 0 ? uc : (uo[id - NXU] ? u[id - NXU] : -uc);
+      const uD = (k < NZ - 1 && uo[id + NXU]) ? u[id + NXU] : -uc;
+      const adv = uc * (uc > 0 ? uc - uL : uR - uc) / DX + wc * (wc > 0 ? uc - uU : uD - uc) / DZ;
+      u2[id] = uc + dt * (nu * ((uL - 2 * uc + uR) * idx2 + (uU - 2 * uc + uD) * idz2) - adv);
+    }
+    for (let k = 1; k < NZ; k++) for (let i = 0; i < NX; i++) {
+      const id = i + k * NX; if (!wo[id]) { w2[id] = 0; continue; }
+      const wc = w[id], iu = i + (k - 1) * NXU;
+      const uc = 0.25 * (u[iu] + u[iu + 1] + u[iu + NXU] + u[iu + 1 + NXU]);
+      const wL = (i > 0 && wo[id - 1]) ? w[id - 1] : -wc, wR = (i < NX - 1 && wo[id + 1]) ? w[id + 1] : -wc;
+      const wU = w[id - NX], wD = w[id + NX];
+      const adv = uc * (uc > 0 ? wc - wL : wR - wc) / DX + wc * (wc > 0 ? wc - wU : wD - wc) / DZ;
+      w2[id] = wc + dt * (nu * ((wL - 2 * wc + wR) * idx2 + (wU - 2 * wc + wD) * idz2) - adv - GB * (0.5 * (T[id - NX] + T[id]) - Tref));
+    }
+    let tmp = u; u = u2; u2 = tmp; tmp = w; w = w2; w2 = tmp;
+    // 2. projeção (continuidade com fontes)
+    baro();
+    for (let k = 0; k < NZ; k++) for (let i = 0; i < NX; i++) {
+      const c = i + k * NX; if (!fl[c]) continue;
+      const iu = i + k * NXU;
+      rhs[c] = (bfx[i + 1] * u[iu + 1] - bfx[i] * u[iu]) * DZ + b[i] * (w[c + NX] - w[c]) * DX - q[c];
+    }
+    for (let it = 0; it < NITER; it++) for (let c = 0; c < n; c++) {
+      if (!fl[c]) continue; const o = c + NX;
+      phi[o] += OMEGA * ((aW[c] * phi[o - 1] + aE[c] * phi[o + 1] + aN[c] * phi[o - NX] + aS[c] * phi[o + NX] - rhs[c]) * inv[c] - phi[o]);
+    }
+    for (let k = 0; k < NZ; k++) for (let i = 1; i < NX; i++) { const id = i + k * NXU; if (uo[id]) { const o = i + k * NX + NX; u[id] -= (phi[o] - phi[o - 1]) / DX; } }
+    for (let k = 1; k < NZ; k++) for (let i = 0; i < NX; i++) { const id = i + k * NX; if (wo[id]) w[id] -= (phi[id + NX] - phi[id]) / DZ; }
+    baro();
+    // 3. temperatura
+    let Tsuc = T[outC]; if (Q > 0) { Tsuc = 0; for (const [c, qq] of outlets) Tsuc += T[c] * qq / Q; }
+    if (sc.heater && sc.pump) { if (Tsuc < P.setpoint - 0.2) S.heaterOn = true; else if (Tsuc >= P.setpoint) S.heaterOn = false; }
+    else S.heaterOn = false;
+    const Tin = Tsuc + (S.heaterOn ? P.power * 1000 / (RHOCP * Q) : 0);
+    if (S.heaterOn) { S.eHeat += P.power * dt / 3600; S.eElec += P.power / Math.max(2.5, P.cop * (1 + 0.025 * (Ta - 25))) * dt / 3600; }
+    if (sc.pump) S.ePump += P.pumpKW * dt / 3600;
+    let sunW = 0;
+    let sb = 0, ss = 0, lb = 0, ls = 0, mn = 1e9, mx = -1e9, um = 0, wm = 0;
+    for (let k = 0; k < NZ; k++) for (let i = 0; i < NX; i++) {
+      const c = i + k * NX; if (!fl[c]) continue;
+      const iu = i + k * NXU, Tc = T[c];
+      const uw = u[iu], ue = u[iu + 1], wn = w[c], ws = w[c + NX];
+      const fw = bfx[i] * DZ * uw, fe = bfx[i + 1] * DZ * ue, fn = b[i] * DX * wn, fs = b[i] * DX * ws;
+      const divT = fe * (ue >= 0 ? Tc : T[c + 1]) - fw * (uw > 0 ? T[c - 1] : Tc) + fs * (ws >= 0 ? Tc : T[c + NX]) - fn * (wn > 0 ? T[c - NX] : Tc);
+      let dif = 0;
+      if (aW[c]) dif += aW[c] * (T[c - 1] - Tc); if (aE[c]) dif += aE[c] * (T[c + 1] - Tc);
+      if (aN[c]) dif += aN[c] * (T[c - NX] - Tc); if (aS[c]) dif += aS[c] * (T[c + NX] - Tc);
+      let Tn = Tc + dt / (b[i] * DX * DZ) * (-divT + Tc * (fe - fw + fs - fn) + kap * dif + (q[c] > 0 ? q[c] * (Tin - Tc) : 0));
+      if (k === 0) {
+        const qs = qSurf(Tc, sc.cover && i < IB);
+        Tn -= dt * qs * (0.85 + 0.3 * rnd()) / (RHOCP * DZ);
+        if (i < IB) lb += qs * b[i] * DX; else ls += qs * b[i] * DX;
+      }
+      if (sun > 0) { const cf = (sc.cover && i < IB) ? 0.3 : 1; Tn += dt * sun * cf * solF[c] / (RHOCP * DZ); sunW += sun * cf * solF[c] * b[i] * DX; }
+      T2[c] = Tn;
+      if (i < IB) sb += Tn; else if (i >= IP) ss += Tn;
+      if (Tn < mn) mn = Tn; if (Tn > mx) mx = Tn;
+      const au = uw < 0 ? -uw : uw, aw_ = wn < 0 ? -wn : wn; if (au > um) um = au; if (aw_ > wm) wm = aw_;
+    }
+    T.set(T2);
+    S.tBig = sb / nBig; S.tSmall = ss / nSmall; S.tMin = mn; S.tMax = mx; S.umax = um; S.wmax = wm;
+    Tref = (sb + ss) / (nBig + nSmall);
+    S.eSun += sunW * dt / 3.6e6;
+    S.pLossBig = lb; S.pLossSmall = ls; S.eLossBig += lb * dt / 3.6e6; S.eLossSmall += ls * dt / 3.6e6;
+    // 4. partículas
+    for (const p of parts) {
+      const i = (p.x / DX) | 0, k = (p.z / DZ) | 0, iu = i + k * NXU, c = i + k * NX;
+      const fx = p.x / DX - i, fz = p.z / DZ - k;
+      const nx = p.x + dt * (u[iu] + (u[iu + 1] - u[iu]) * fx), nz = p.z + dt * (w[c] + (w[c + NX] - w[c]) * fz);
+      const ni = (nx / DX) | 0, nk = (nz / DZ) | 0;
+      if (nx > 0 && nz > 0 && ni < NX && nk < NZ && fl[ni + nk * NX]) { p.x = nx; p.z = nz; }
+      if (q[c] < 0 || rnd() < dt / 1500) spawn(p, q[c] < 0);
+    }
+    S.t += dt;
+  }
+
+  S.advance = function (tTarget) {
+    while (S.t < tTarget - 1e-6) {
+      if (!S.morning && S.t >= 9 * 3600) { S.morning = true; setMode(0, 1, 1); }
+      let dt = Math.min(1.5, 0.35 * DX / (S.umax + 1e-9), 0.35 * DZ / (S.wmax + 1e-9), tTarget - S.t);
+      step(dt);
+      const last = S.hist[S.hist.length - 1];
+      if (S.t - last[0] >= 120 - 1e-6) S.hist.push([S.t, S.tBig, S.tSmall]);
+    }
+    let ex = 0; const i = IB + 5;
+    for (let k = 0; k < kPass; k++) ex += Math.abs(u[i + k * NXU]) * DZ * 1;
+    S.exch = ex * 500; // L/s trocados em cada sentido (aprox.)
+  };
+  S.markTrails = () => { for (const p of parts) { p.px = p.x; p.pz = p.z; } };
+  return S;
+}
+function snapshot(S, histFrom) {
+  const T = new Float32Array(S.T), pp = new Float32Array(S.parts.length * 4);
+  S.parts.forEach((p, j) => { pp[j * 4] = p.px; pp[j * 4 + 1] = p.pz; pp[j * 4 + 2] = p.x; pp[j * 4 + 3] = p.z; });
+  S.markTrails();
+  return { T, pp, hist: S.hist.slice(histFrom), st: { t: S.t, tBig: S.tBig, tSmall: S.tSmall, tMin: S.tMin, tMax: S.tMax, heaterOn: S.heaterOn, eHeat: S.eHeat, eLossBig: S.eLossBig, eLossSmall: S.eLossSmall, exch: S.exch, eElec: S.eElec, ePump: S.ePump, eSun: S.eSun, Ta: S.Ta, cover: S.sc.cover, pump: S.sc.pump, heater: S.sc.heater, morning: S.morning } };
+}
+
+</script>
+<script>
+const SCEN=[
+ {name:'Com lona, aquecedor e circulação ligados',cover:1,heater:1,pump:1},
+ {name:'Sem lona, aquecedor e circulação ligados',cover:0,heater:1,pump:1},
+ {name:'Sem lona, tudo desligado',cover:0,heater:0,pump:0},
+ {name:'Com lona, tudo desligado',cover:1,heater:0,pump:0}];
+const PDEF=[
+ ['Tmin','Ar: mínima da madrugada',8,26,0.5,19,'°C'],['Tmax','Ar: máxima da tarde',16,38,0.5,27,'°C'],['sun','Sol no pico (0 = sombra)',0,1000,50,700,'W/m²'],['wind','Vento',0,3,0.1,0.5,'m/s'],['rhp','Umidade do ar na madrugada',40,95,5,75,'%'],
+ ['T0','Água às 22h',24,32,0.5,28,'°C'],['setpoint','Termostato do aquecedor',26,32,0.5,28,'°C'],['power','Potência do aquecedor',5,40,1,20,'kW'],
+ ['cop','COP da bomba de calor (ar a 25 °C)',3,7,0.1,5.5,''],['flow','Vazão da motobomba',5,30,1,15,'m³/h'],['pumpKW','Potência da motobomba',0.2,2.2,0.05,0.75,'kW'],['tarifa','Tarifa de energia',0.5,1.5,0.01,0.95,'R$/kWh'],['depthSmall','Profundidade da parte menor',0.4,1,0.1,1,'m']];
+const $=s=>document.querySelector(s), fmt=(v,d=1)=>v.toFixed(d).replace('.',','), TEND=86400;
+const P={ret:'both',suc:'three'}; PDEF.forEach(d=>P[d[0]]=d[5]); P.rh=P.rhp/100;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let playing=!matchMedia('(prefers-reduced-motion:reduce)').matches, chunk=10, cmode='own', gen=0, tNow=0, pending=0, useLocal=false;
+const R=SCEN.map(()=>({}));
+
+// ---------- interface ----------
+$('#params').innerHTML=PDEF.map(d=>`<label for="p_${d[0]}"><span>${d[1]}<output id="o_${d[0]}"></output></span><input type="range" id="p_${d[0]}" min="${d[2]}" max="${d[3]}" step="${d[4]}" value="${d[5]}"></label>`).join('')+
+ `<label for="p_ret"><span>Retorno da água aquecida</span><select id="p_ret"><option value="both">Distribuído: ponta esquerda e ponta direita</option><option value="sides">Distribuído: ao longo das laterais</option><option value="small">Só na parte menor</option><option value="big">Só na parte maior</option></select></label>
+ <label for="p_suc"><span>Sucção (ralos de fundo)</span><select id="p_suc"><option value="three">2 no centro da maior + 1 no centro da menor</option><option value="big">Só no centro da maior</option></select></label>`;
+PDEF.forEach(d=>{const el=$('#p_'+d[0]),o=$('#o_'+d[0]);const show=()=>o.textContent=fmt(+el.value,d[4]<0.1?2:d[4]<1?1:0)+' '+d[6];show();
+ el.addEventListener('input',show);el.addEventListener('change',()=>{P[d[0]]=+el.value;P.rh=P.rhp/100;if(d[0]==='tarifa')renderAll();else restart();});});
+$('#p_ret').addEventListener('change',e=>{P.ret=e.target.value;restart();});$('#p_suc').addEventListener('change',e=>{P.suc=e.target.value;restart();});
+$('#strips').innerHTML=SCEN.map((s,i)=>`<div class="strip"><div class="shead"><div class="sname"><span class="num" style="background:var(--s${i+1})">${i+1}</span><span class="rt" id="rt${i}">22:00</span>${s.name}<span class="pill" id="ph${i}"></span></div><div class="sread" id="rd${i}"></div></div><canvas id="cv${i}"></canvas><div class="scale"><span id="lo${i}"></span><i></i><span id="hi${i}"></span><span id="ht${i}" style="margin-left:auto"></span></div></div>`).join('');
+$('#strips').style.cssText='display:flex;flex-direction:column;gap:16px';
+$('#legend').innerHTML=SCEN.map((s,i)=>`<span><span class="num" style="background:var(--s${i+1})">${i+1}</span>${s.name}</span>`).join('');
+function seg(id,fn){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;[...$(id).children].forEach(x=>x.setAttribute('aria-pressed',x===b));fn(b.dataset.v);});}
+seg('#speed',v=>chunk=+v); seg('#cmode',v=>{cmode=v;renderAll();});
+$('#play').addEventListener('click',()=>{if(tNow>=TEND){restart();playing=true;}else playing=!playing;syncPlay();});
+$('#restart').addEventListener('click',()=>{restart();});
+function syncPlay(){$('#play').textContent=tNow>=TEND?'Rodar de novo':playing?'Pausar':'Continuar';}
+
+// ---------- execução (um worker por cenário; se não houver, roda na própria página) ----------
+const wsrc=$('#simsrc').textContent+`;let S,hn=0;onmessage=e=>{const m=e.data;if(m.init){S=createSim(m.P,m.sc);hn=0;}S.advance(m.t);const s=snapshot(S,hn);hn=S.hist.length;s.gen=m.gen;postMessage(s,[s.T.buffer,s.pp.buffer]);};`;
+function mkWorker(i){try{const w=new Worker(URL.createObjectURL(new Blob([wsrc],{type:'text/javascript'})));w.onmessage=e=>got(i,e.data);w.onerror=()=>{if(!useLocal){useLocal=true;restart();}};return w;}catch(e){useLocal=true;return null;}}
+R.forEach((r,i)=>r.w=mkWorker(i));
+function send(i,init){const r=R[i],m={gen,t:tNow};
+ if(useLocal||!r.w){if(init){r.S=createSim(P,SCEN[i]);r.hn=0;}setTimeout(()=>{const g=m.gen;if(g!==gen)return;r.S.advance(m.t);const s=snapshot(r.S,r.hn);r.hn=r.S.hist.length;s.gen=g;got(i,s);},0);}
+ else{if(init){m.init=1;m.P=P;m.sc=SCEN[i];}r.w.postMessage(m);}}
+function got(i,s){if(s.gen!==gen)return;const r=R[i];r.snap=s;r.hist.push(...s.hist);if(--pending===0)renderAll();}
+function restart(){gen++;tNow=0;pending=SCEN.length;R.forEach((r,i)=>{r.hist=[];r.snap=null;send(i,true);});if(tNow<TEND&&$('#play').textContent==='Rodar de novo')playing=true;syncPlay();}
+function tick(){if(playing&&pending===0&&tNow<TEND){tNow=Math.min(TEND,tNow+chunk);pending=SCEN.length;R.forEach((r,i)=>send(i,false));}requestAnimationFrame(tick);}
+
+// ---------- desenho ----------
+const STOPS=[[23,87,172],[132,185,243],[236,232,223],[246,168,104],[200,67,27]];
+function cmap(v,o,a){v=v<0?0:v>1?1:v;const x=v*4,j=Math.min(3,x|0),f=x-j,A=STOPS[j],B=STOPS[j+1];a[o]=A[0]+(B[0]-A[0])*f;a[o+1]=A[1]+(B[1]-A[1])*f;a[o+2]=A[2]+(B[2]-A[2])*f;a[o+3]=255;}
+const off=document.createElement('canvas');off.width=NX;off.height=NZ;const octx=off.getContext('2d'),img=octx.createImageData(NX,NZ);
+function fluid(i,k){return k<(i<IB?NZ:i<IP?6:Math.round(P.depthSmall/DZ));}
+function fit(cv,h){const dpr=window.devicePixelRatio||1,w=cv.clientWidth;if(h)cv.style.height=h+'px';const H=h||cv.clientHeight;if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(H*dpr);}const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);return [c,w,H];}
+function drawStrip(i,lo,hi){const r=R[i],s=r.snap,cv=$('#cv'+i);const [c,W,H]=fit(cv,Math.max(48,Math.round(cv.clientWidth*4/27)));
+ const d=img.data,T=s.T,sp=hi-lo;
+ for(let k=0;k<NZ;k++)for(let x=0;x<NX;x++){const o=(x+k*NX)*4;if(fluid(x,k))cmap((T[x+k*NX]-lo)/sp,o,d);else d[o+3]=0;}
+ octx.putImageData(img,0,0);c.clearRect(0,0,W,H);c.imageSmoothingEnabled=true;c.drawImage(off,0,0,W,H);
+ const sx=W/27,sz=H/1;
+ c.strokeStyle='rgba(12,22,40,.6)';c.lineWidth=1.1;c.beginPath();const pp=s.pp;
+ for(let j=0;j<pp.length;j+=4){c.moveTo(pp[j]*sx,pp[j+1]*sz);c.lineTo(pp[j+2]*sx+.6,pp[j+3]*sz+.6);}c.stroke();
+ const sc=s.st;
+ if(sc.cover){c.fillStyle='#0c1628';c.fillRect(0,0,20*sx,4);}
+ if(sc.pump){c.font='600 11px '+css('--body');c.textBaseline='middle';
+  const mark=(x,z,ch,txt,left,hot)=>{c.fillStyle=hot?'#a3210a':'#0c1628';c.textAlign=left?'right':'left';c.fillText(left?txt+' '+ch:ch+' '+txt,x*sx,z*sz);};
+  const zs=(Math.min(4,Math.round(P.depthSmall/DZ)-1)+.5)*DZ, hot=s.st.heaterOn;
+  if(P.ret==='sides'){c.fillStyle=hot?'#a3210a':'#0c1628';for(let x=0.5;x<27;x+=1)if(x<20||x>21)c.fillRect(x*sx-3,(x>21?zs:0.225)*sz-1,6,2);c.textAlign='left';c.fillText('retorno nas laterais',0.3*sx,0.225*sz+11);}
+  else{if(P.ret!=='big')mark(26.75,zs,'◀','retorno',true,hot); if(P.ret!=='small')mark(0.2,0.225,'▶','retorno',false,hot);}
+  c.fillStyle='#0c1628';c.textAlign='center';
+  if(P.suc==='three'){c.fillText('▼ ▼ ralos',10.3*sx,H-9);c.fillText('▼ ralo',24.05*sx,P.depthSmall*sz-9);}else c.fillText('▼ ralo',10.05*sx,H-9);}
+ $('#lo'+i).textContent=fmt(lo,2)+' °C';$('#hi'+i).textContent=fmt(hi,2)+' °C';
+ $('#ht'+i).textContent=(sc.heater?(s.st.heaterOn?'Aquecedor ligado agora':'Aquecedor em espera (termostato)'):'Aquecedor e circulação desligados');
+ $('#rt'+i).textContent=hhmm(s.st.t);
+ const ph=$('#ph'+i);ph.textContent=s.st.morning?'Dia, desde 07h: sem lona, bomba e aquecedor ligados':'Noite: '+(sc.pump?'bomba ligada':'bomba parada, só convecção natural');ph.className='pill'+(s.st.morning?' day':'');
+ const dlt=s.st.tSmall-s.st.tBig;
+ $('#rd'+i).innerHTML=`Maior <b>${fmt(s.st.tBig,2)} °C</b> · Menor <b>${fmt(s.st.tSmall,2)} °C</b> · Diferença <b>${dlt>=0?'+':'−'}${fmt(Math.abs(dlt),2)}</b>`;}
+function hhmm(t){const m=Math.floor(t/60)+22*60;return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');}
+let yr=[27,29];
+function drawChart(id,col,hover){const [c,W,H]=fit($(id));c.clearRect(0,0,W,H);const L=40,Rr=22,Tp=8,B=24,pw=W-L-Rr,ph=H-Tp-B;
+ const X=t=>L+t/TEND*pw,Y=v=>Tp+(yr[1]-v)/(yr[1]-yr[0])*ph;c.font='12px '+css('--body');c.lineWidth=1;
+ c.strokeStyle=css('--line');c.fillStyle=css('--muted');c.textAlign='right';c.textBaseline='middle';
+ const stp=(yr[1]-yr[0])>5?1:0.5;for(let v=yr[0];v<=yr[1]+1e-6;v+=stp){c.beginPath();c.moveTo(L,Y(v));c.lineTo(W-Rr,Y(v));c.stroke();c.fillText(fmt(v,1),L-6,Y(v));}
+ c.textAlign='center';c.textBaseline='top';{const x7=X(9*3600);c.save();c.setLineDash([4,4]);c.strokeStyle=css('--muted');c.beginPath();c.moveTo(x7,Tp);c.lineTo(x7,Tp+ph);c.stroke();c.restore();c.textBaseline='top';c.fillText('07h',x7,Tp);}
+ for(let h=0;h<=24;h+=4)c.fillText(hhmm(h*3600).slice(0,2)+'h',X(h*3600),H-B+7);
+ const ends=[];
+ R.forEach((r,i)=>{const h=r.hist;if(!h.length)return;c.strokeStyle=css('--s'+(i+1));c.lineWidth=2;c.lineJoin='round';c.beginPath();h.forEach((p,j)=>j?c.lineTo(X(p[0]),Y(p[col])):c.moveTo(X(p[0]),Y(p[col])));c.stroke();const e=h[h.length-1];ends.push([i,X(e[0]),Y(e[col])]);});
+ ends.sort((a,b)=>a[2]-b[2]);for(let j=1;j<ends.length;j++)if(ends[j][2]-ends[j-1][2]<13)ends[j][2]=ends[j-1][2]+13;
+ ends.forEach(([i,x,y])=>{c.fillStyle=css('--s'+(i+1));c.beginPath();c.arc(x,Y(R[i].hist[R[i].hist.length-1][col]),3.5,0,7);c.fill();c.fillStyle=css('--ink');c.textAlign='left';c.textBaseline='middle';c.font='600 12px '+css('--body');c.fillText(i+1,x+7,y);});
+ if(hover!=null){c.strokeStyle=css('--muted');c.lineWidth=1;c.beginPath();c.moveTo(X(hover),Tp);c.lineTo(X(hover),Tp+ph);c.stroke();}
+ return {L,pw};}
+let hoverT=null;
+function drawCharts(){let lo=1e9,hi=-1e9;R.forEach(r=>r.hist.forEach(p=>{lo=Math.min(lo,p[1],p[2]);hi=Math.max(hi,p[1],p[2]);}));
+ if(lo>hi){lo=hi=P.T0;}yr=[Math.floor((lo-0.15)*2)/2,Math.ceil((hi+0.15)*2)/2];drawChart('#chBig',1,hoverT);drawChart('#chSmall',2,hoverT);}
+['#chBig','#chSmall'].forEach((id,ci)=>{const cv=$(id),tip=cv.parentElement.querySelector('.tip');
+ cv.addEventListener('pointermove',e=>{const b=cv.getBoundingClientRect(),x=e.clientX-b.left,pw=b.width-62;const t=Math.max(0,Math.min(TEND,(x-40)/pw*TEND));hoverT=t;drawCharts();
+  let h='<b>'+hhmm(t)+'</b>';R.forEach((r,i)=>{const p=r.hist[Math.min(r.hist.length-1,Math.round(t/120))];if(p&&p[0]>=t-130)h+=`<br><span style="color:var(--s${i+1})">●</span> ${i+1}: ${fmt(p[ci+1],2)} °C`;});
+  tip.innerHTML=h;tip.style.display='block';tip.style.left=Math.min(b.width-130,x+12)+'px';tip.style.top='34px';});
+ cv.addEventListener('pointerleave',()=>{hoverT=null;tip.style.display='none';drawCharts();});});
+function renderAll(){if(R.some(r=>!r.snap))return;
+ let glo=1e9,ghi=-1e9;R.forEach(r=>{glo=Math.min(glo,r.snap.st.tMin);ghi=Math.max(ghi,r.snap.st.tMax);});
+ R.forEach((r,i)=>{let lo=cmode==='own'?r.snap.st.tMin:glo,hi=cmode==='own'?r.snap.st.tMax:ghi;if(hi-lo<0.4){const m=(hi+lo)/2;lo=m-0.2;hi=m+0.2;}drawStrip(i,lo,hi);});
+ drawCharts();
+ $('#tbody').innerHTML=R.map((r,i)=>{const s=r.snap.st,d=s.tSmall-s.tBig;return `<tr><td><span class="num" style="background:var(--s${i+1});margin-right:8px">${i+1}</span>${SCEN[i].name}</td><td>${fmt(s.tBig,2)}</td><td>${fmt(s.tSmall,2)}</td><td>${d>=0?'+':'−'}${fmt(Math.abs(d),2)}</td><td>${fmt(s.eHeat,0)}</td><td>${fmt(s.eElec,1)}</td><td>${fmt(s.ePump,1)}</td><td><b>${fmt(s.eElec+s.ePump,1)}</b></td><td>R$ ${fmt((s.eElec+s.ePump)*P.tarifa,2)}</td></tr>`;}).join('');
+ $('#clock').textContent=hhmm(tNow);$('#prog').style.width=(tNow/TEND*100)+'%';
+ $('#tnote').textContent=(tNow>=TEND?'Resultado das 24 horas. ':'Acumulado até o horário do relógio. ')+'Calor entregue em kWh térmicos; bomba de calor, motobomba e total em kWh elétricos.';
+ $('#wx').textContent='Ar '+fmt(R[0].snap.st.Ta,1)+' °C';syncPlay();}
+addEventListener('resize',renderAll);
+restart();requestAnimationFrame(tick);
+</script>
+</body>
+</html>
