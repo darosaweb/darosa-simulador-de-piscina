@@ -61,8 +61,8 @@ button,select{font:inherit;color:inherit} :focus-visible{outline:2px solid var(-
   <div class="prog" aria-hidden="true"><i id="prog"></i></div>
   <button class="btn pri" id="play">Pausar</button>
   <button class="btn" id="restart">Reiniciar</button>
-  <span><span class="lbl">Velocidade</span><span class="seg" id="speed"><button data-v="10" aria-pressed="true">Normal</button><button data-v="30" aria-pressed="false">Rápida</button></span></span>
-  <span><span class="lbl">Escala de cor</span><span class="seg" id="cmode"><button data-v="own" aria-pressed="true">Por cenário</button><button data-v="common" aria-pressed="false">Comum</button></span></span>
+  <span><span class="lbl">Velocidade</span><span class="seg" id="speed"><button data-v="10" aria-pressed="false">Normal</button><button data-v="30" aria-pressed="true">Rápida</button></span></span>
+  <span><span class="lbl">Escala de cor</span><span class="seg" id="cmode"><button data-v="own" aria-pressed="false">Por cenário</button><button data-v="common" aria-pressed="true">Comum</button></span></span>
 </section>
 
 <style>
@@ -357,7 +357,7 @@ const PDEF=[
 const $=s=>document.querySelector(s), fmt=(v,d=1)=>v.toFixed(d).replace('.',','), TEND=86400;
 const P={ret:'both',suc:'three'}; PDEF.forEach(d=>P[d[0]]=d[5]); P.rh=P.rhp/100;
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-let playing=!matchMedia('(prefers-reduced-motion:reduce)').matches, chunk=10, cmode='own', gen=0, tNow=0, pending=0, useLocal=false;
+let playing=!matchMedia('(prefers-reduced-motion:reduce)').matches, chunk=30, cmode='common', gen=0, tNow=0, pending=0, useLocal=false;
 const R=SCEN.map(()=>({}));
 
 // ---------- interface ----------
